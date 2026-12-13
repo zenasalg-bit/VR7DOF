@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#080d18">
+  <title>VR7DOF · WebXR Demo</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #080d18; color: #eef4ff; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #panel { position: fixed; z-index: 5; top: max(14px, env(safe-area-inset-top)); left: 14px; width: min(360px, calc(100vw - 28px)); padding: 16px; border: 1px solid #263954; border-radius: 16px; background: #0b1424eF; box-shadow: 0 12px 40px #0008; backdrop-filter: blur(12px); }
+    h1 { margin: 0 0 5px; font-size: 20px; letter-spacing: .04em; }
+    p { margin: 6px 0 12px; color: #a9bad3; font-size: 13px; line-height: 1.45; }
+    #status { font-size: 12px; color: #80d8ff; min-height: 18px; }
+    button { appearance: none; border: 0; border-radius: 11px; padding: 12px 15px; color: #06101d; background: #80d8ff; font-weight: 750; font-size: 14px; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .small { margin-top: 10px; font-size: 11px; color: #8296b4; }
+    #exit { display: none; margin-left: 8px; background: #263954; color: #eef4ff; }
+    @media (max-width: 520px) { #panel { padding: 13px; } h1 { font-size: 18px; } }
+  </style>
+</head>
+<body>
+  <section id="panel" aria-live="polite">
+    <h1>VR7DOF <span style="color:#80d8ff">/</span> WEBXR</h1>
+    <p>Интерактивная VR-сцена. В режиме VR положение и поворот головы отслеживаются WebXR-устройством. На компьютере используй WASD и мышь.</p>
+    <button id="enter" disabled>Проверка WebXR…</button><button id="exit">Выйти из VR</button>
+    <div id="status">Загрузка 3D-сцены…</div>
+    <div class="small">Требуется HTTPS и совместимый браузер/шлем. Это демо, не прошивка устройства.</div>
+  </section>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js';
+
+    const statusEl = document.querySelector('#status');
+    const enterBtn = document.querySelector('#enter');
+    const exitBtn = document.querySelector('#exit');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x080d18);
+    scene.fog = new THREE.Fog(0x080d18, 18, 85);
+
+    const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 140);
+    camera.position.set(0, 1.65, 5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.xr.enabled = true;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xb9dcff, 0x182238, 2.0));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    keyLight.position.set(4, 8, 3);
+    scene.add(keyLight);
+
+    const rig = new THREE.Group();
+    rig.position.set(0, 0, 0);
+    scene.add(rig);
+    rig.add(camera);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(180, 180),
+      new THREE.MeshStandardMaterial({ color: 0x111d30, roughness: 0.92, metalness: 0.05 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.025;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(100, 100, 0x3679a5, 0x20344d);
+    grid.position.y = 0.006;
+    scene.add(grid);
+
+    const center = new THREE.Mesh(
+      new THREE.TorusGeometry(1.25, 0.035, 12, 96),
+      new THREE.MeshStandardMaterial({ color: 0x55caff, emissive: 0x0b5b8c, emissiveIntensity: 1.3, metalness: 0.35, roughness: 0.35 })
+    );
+    center.position.set(0, 1.55, -4);
+    scene.add(center);
+
+    const core = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.55, 1),
+      new THREE.MeshStandardMaterial({ color: 0x8be4ff, emissive: 0x0876a8, emissiveIntensity: 1.5, metalness: 0.55, roughness: 0.22, flatShading: true })
+    );
+    core.position.set(0, 1.55, -4);
+    scene.add(core);
+
+    const selectable = [];
+    const colors = [0x42b9ff, 0x9277ff, 0x4ce0b1, 0xffc56b, 0xff718c, 0x75a4ff];
+    for (let i = 0; i < 6; i++) {
+      const angle = i / 6 * Math.PI * 2;
+      const group = new THREE.Group();
+      group.position.set(Math.cos(angle) * 3.5, 1.4 + (i % 2) * 0.45, -4 + Math.sin(angle) * 3.5);
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 0.75, 0.75),
+        new THREE.MeshStandardMaterial({ color: colors[i], roughness: 0.3, metalness: 0.35, emissive: colors[i], emissiveIntensity: 0.12 })
+      );
+      group.add(mesh);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.62, 0.018, 8, 48),
+        new THREE.MeshBasicMaterial({ color: colors[i] })
+      );
+      ring.rotation.x = Math.PI / 2;
+      group.add(ring);
+      scene.add(group);
+      selectable.push({ group, mesh, base: colors[i] });
+    }
+
+    // Distant reference pillars make head movement and depth easier to judge.
+    for (let i = 0; i < 24; i++) {
+      const a = i / 24 * Math.PI * 2;
+      const pillar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 2.5 + (i % 4) * 0.7, 0.35),
+        new THREE.MeshStandardMaterial({ color: 0x1d3857, metalness: 0.45, roughness: 0.5 })
+      );
+      pillar.position.set(Math.cos(a) * 13, pillar.geometry.parameters.height / 2, -4 + Math.sin(a) * 13);
+      scene.add(pillar);
+    }
+
+    const controllers = [];
+    const raycaster = new THREE.Raycaster();
+    const tempMatrix = new THREE.Matrix4();
+    for (let i = 0; i < 2; i++) {
+      const controller = renderer.xr.getController(i);
+      controller.addEventListener('select', () => {
+        tempMatrix.identity().extractRotation(controller.matrixWorld);
+        raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+        raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+        const hits = raycaster.intersectObjects(selectable.map(x => x.mesh), false);
+        if (hits.length) {
+          const item = selectable.find(x => x.mesh === hits[0].object);
+          item.mesh.material.emissiveIntensity = item.mesh.material.emissiveIntensity > 0.5 ? 0.12 : 0.9;
+          item.mesh.scale.multiplyScalar(item.mesh.scale.x > 1 ? 0.82 : 1.22);
+        }
+      });
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -3)]),
+        new THREE.LineBasicMaterial({ color: 0x8be4ff })
+      );
+      controller.add(line);
+      scene.add(controller);
+      controllers.push(controller);
+    }
+
+    let session = null;
+    let pointerDown = false;
+    let lastX = 0, lastY = 0;
+    let yaw = 0, pitch = 0;
+    const keys = new Set();
+
+    addEventListener('keydown', e => keys.add(e.code));
+    addEventListener('keyup', e => keys.delete(e.code));
+    renderer.domElement.addEventListener('pointerdown', e => { pointerDown = true; lastX = e.clientX; lastY = e.clientY; });
+    addEventListener('pointerup', () => pointerDown = false);
+    addEventListener('pointermove', e => {
+      if (!pointerDown || renderer.xr.isPresenting) return;
+      yaw -= (e.clientX - lastX) * 0.004;
+      pitch -= (e.clientY - lastY) * 0.003;
+      pitch = THREE.MathUtils.clamp(pitch, -1.35, 1.35);
+      camera.rotation.set(pitch, yaw, 0, 'YXZ');
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    renderer.domElement.addEventListener('click', e => {
+      if (renderer.xr.isPresenting) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const pointer = new THREE.Vector2((e.clientX / rect.width) * 2 - 1, -(e.clientY / rect.height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(selectable.map(x => x.mesh), false);
+      if (hits.length) hits[0].object.material.emissiveIntensity = hits[0].object.material.emissiveIntensity > 0.5 ? 0.12 : 0.9;
+    });
+
+    function updateDesktopMovement(dt) {
+      if (renderer.xr.isPresenting) return;
+      const speed = keys.has('ShiftLeft') ? 5 : 2.6;
+      const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+      if (keys.has('KeyW')) rig.position.addScaledVector(forward, speed * dt);
+      if (keys.has('KeyS')) rig.position.addScaledVector(forward, -speed * dt);
+      if (keys.has('KeyD')) rig.position.addScaledVector(right, speed * dt);
+      if (keys.has('KeyA')) rig.position.addScaledVector(right, -speed * dt);
+    }
+
+    function updateControllerMovement(dt) {
+      if (!renderer.xr.isPresenting) return;
+      const sessionNow = renderer.xr.getSession();
+      if (!sessionNow) return;
+      for (const source of sessionNow.inputSources) {
+        const pad = source.gamepad;
+        if (!pad || !pad.axes || pad.axes.length < 2) continue;
+        const x = pad.axes.length >= 4 ? pad.axes[2] : pad.axes[0];
+        const y = pad.axes.length >= 4 ? pad.axes[3] : pad.axes[1];
+        if (Math.abs(x) < 0.16 && Math.abs(y) < 0.16) continue;
+        const direction = new THREE.Vector3();
+        camera.getWorldDirection(direction);
+        direction.y = 0;
+        direction.normalize();
+        const side = new THREE.Vector3().crossVectors(direction, new THREE.Vector3(0, 1, 0)).normalize();
+        rig.position.addScaledVector(direction, -y * 2.0 * dt);
+        rig.position.addScaledVector(side, x * 2.0 * dt);
+      }
+    }
+
+    let previous = performance.now();
+    renderer.setAnimationLoop(() => {
+      const now = performance.now();
+      const dt = Math.min((now - previous) / 1000, 0.05);
+      previous = now;
+      updateDesktopMovement(dt);
+      updateControllerMovement(dt);
+      core.rotation.x += dt * 0.35;
+      core.rotation.y += dt * 0.6;
+      center.rotation.z += dt * 0.18;
+      selectable.forEach((item, i) => {
+        item.group.rotation.y += dt * (0.25 + i * 0.025);
+        item.group.position.y = 1.4 + (i % 2) * 0.45 + Math.sin(now * 0.001 + i) * 0.12;
+      });
+      renderer.render(scene, camera);
+    });
+
+    async function checkXR() {
+      if (!navigator.xr) {
+        enterBtn.textContent = 'WebXR недоступен';
+        statusEl.textContent = 'Открой сайт в совместимом браузере на VR-устройстве.';
+        return;
+      }
+      try {
+        const supported = await navigator.xr.isSessionSupported('immersive-vr');
+        enterBtn.disabled = !supported;
+        enterBtn.textContent = supported ? 'Войти в VR' : 'VR не поддерживается';
+        statusEl.textContent = supported ? 'WebXR immersive-vr доступен.' : 'Браузер не сообщает поддержку immersive-vr.';
+      } catch (error) {
+        enterBtn.textContent = 'WebXR недоступен';
+        statusEl.textContent = error.message;
+      }
+    }
+
+    enterBtn.addEventListener('click', async () => {
+      try {
+        session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+        });
+        await renderer.xr.setSession(session);
+        enterBtn.style.display = 'none';
+        exitBtn.style.display = 'inline-block';
+        statusEl.textContent = 'VR-сессия активна. Двигайся стиками контроллера.';
+        session.addEventListener('end', () => {
+          session = null;
+          enterBtn.style.display = 'inline-block';
+          exitBtn.style.display = 'none';
+          statusEl.textContent = 'VR-сессия завершена.';
+        });
+      } catch (error) {
+        statusEl.textContent = 'Не удалось запустить VR: ' + error.message;
+      }
+    });
+
+    exitBtn.addEventListener('click', async () => {
+      if (session) await session.end();
+    });
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    checkXR();
+    statusEl.textContent = 'Сцена готова. WASD + мышь или кнопка VR.';
+  </script>
+</body>
+</html>
