@@ -21,10 +21,14 @@ The workflow in `.github/workflows/pages.yml` deploys the repository root to Git
 
 If Pages has not been enabled yet, open **Settings → Pages → Build and deployment**, choose **GitHub Actions**, and save. Then check the Actions tab for the deployment.
 
-## Firmware
+## Firmware preview: Redmi 9
 
-Firmware is a separate native/device-specific project. No firmware image is included yet. Before building it, identify the exact headset/board model, chipset, bootloader and vendor SDK. Do not flash firmware intended for a different device.
+The current source scaffold targets **Xiaomi Redmi 9 (codename lancelot)**, MediaTek Helio G80, ARM64. See [firmware/README.md](firmware/README.md) and [firmware/device.json](firmware/device.json).
+
+**Important:** this is not a flashable ROM release. No Android system, boot, recovery, or OTA image has been built or tested. Do not flash this repository.
 
 ## MCP integration
 
-A ChatGPT MCP plugin needs a reachable MCP server endpoint (for example, a hosted Streamable HTTP endpoint). GitHub Pages only hosts static files and cannot run that server. The VR7DOF plugin will be packaged once the server is implemented and deployed; no fake endpoint or non-working connection is configured here.
+The FastAPI MCP starter is in `mcp_receiver.py`. It exposes `/mcp`, `/health`, `vr7dof_status`, and `vr7dof_firmware_target`. The firmware tool reports target metadata only; it does not communicate with or modify a phone.
+
+GitHub Pages hosts static files and cannot run the Python MCP server. Deploy the service separately using `render.yaml`; the public endpoint is only known after deployment. See [release/0.2.0-dev.md](release/0.2.0-dev.md).
