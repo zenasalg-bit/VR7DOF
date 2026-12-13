@@ -1,0 +1,25 @@
+{
+  "project": "VR7DOF Firmware",
+  "release": "0.2.0-dev",
+  "release_channel": "developer-preview",
+  "device": {
+    "manufacturer": "Xiaomi",
+    "model": "Redmi 9",
+    "codename": "lancelot",
+    "chipset": "MediaTek Helio G80",
+    "architecture": "arm64",
+    "stock_system_family": "MIUI"
+  },
+  "base": {
+    "project": "LineageOS",
+    "note": "Use the lancelot-specific upstream sources and matching vendor dependencies. Confirm the current supported branch and firmware prerequisites in upstream documentation."
+  },
+  "artifacts": {
+    "rom_zip": null,
+    "boot_image": null,
+    "recovery_image": null,
+    "ota_package": null
+  },
+  "status": "SOURCE_SCAFFOLD_ONLY",
+  "warning": "No flashable firmware artifact has been built or tested."
+}
