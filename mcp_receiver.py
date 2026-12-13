@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.middleware.cors import CORSMiddleware
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0-dev"
 PROTOCOL_VERSION = "2025-03-26"
 SUPPORTED_PROTOCOLS = {"2024-11-05", "2025-03-26"}
 
@@ -72,19 +72,27 @@ async def mcp_post(request: Request) -> Response:
     elif method == "ping":
         result = {}
     elif method == "tools/list":
-        result = {"tools": [{
-            "name": "vr7dof_status",
-            "description": "Check bridge status. Does not read headset sensors.",
-            "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-        }]}
+        result = {"tools": [
+            {
+                "name": "vr7dof_status",
+                "description": "Check MCP bridge status. Does not read headset sensors.",
+                "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+            },
+            {
+                "name": "vr7dof_firmware_target",
+                "description": "Return declared VR7DOF firmware target metadata. This does not mean a ROM image exists or is installed.",
+                "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+            },
+        ]}
     elif method == "tools/call":
-        if params.get("name") != "vr7dof_status":
+        tool_name = params.get("name")
+        if tool_name == "vr7dof_status":
+            text = "VR7DOF MCP bridge is online. No headset hardware is connected in this developer preview."
+        elif tool_name == "vr7dof_firmware_target":
+            text = "Target: Xiaomi Redmi 9 (codename lancelot), MediaTek Helio G80, ARM64. Firmware image: NOT BUILT. This reports target metadata only; it does not install, update, or inspect a phone."
+        else:
             return rpc_error(request_id, -32602, "Unknown tool")
-        result = {
-            "content": [{"type": "text", "text":
-                "VR7DOF MCP bridge is online. Headset hardware is not connected in this starter release."}],
-            "isError": False,
-        }
+        result = {"content": [{"type": "text", "text": text}], "isError": False}
     else:
         return rpc_error(request_id, -32601, f"Method not found: {method}")
 
