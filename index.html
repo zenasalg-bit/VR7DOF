@@ -4,38 +4,54 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="theme-color" content="#080d18">
-  <title>VR7DOF · WebXR Demo</title>
+  <title>VR7DOF · Hand Rig</title>
   <style>
     :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; }
     * { box-sizing: border-box; }
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #080d18; color: #eef4ff; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #080d18; color: #eef4ff; touch-action: none; }
     canvas { display: block; width: 100%; height: 100%; }
-    #panel { position: fixed; z-index: 5; top: max(14px, env(safe-area-inset-top)); left: 14px; width: min(360px, calc(100vw - 28px)); padding: 16px; border: 1px solid #263954; border-radius: 16px; background: #0b1424eF; box-shadow: 0 12px 40px #0008; backdrop-filter: blur(12px); }
-    h1 { margin: 0 0 5px; font-size: 20px; letter-spacing: .04em; }
-    p { margin: 6px 0 12px; color: #a9bad3; font-size: 13px; line-height: 1.45; }
-    #status { font-size: 12px; color: #80d8ff; min-height: 18px; }
-    button { appearance: none; border: 0; border-radius: 11px; padding: 12px 15px; color: #06101d; background: #80d8ff; font-weight: 750; font-size: 14px; cursor: pointer; }
+    #panel { position: fixed; z-index: 5; top: max(12px, env(safe-area-inset-top)); left: 12px; width: min(370px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 14px; border: 1px solid #263954; border-radius: 16px; background: #0b1424ed; box-shadow: 0 12px 40px #0008; backdrop-filter: blur(12px); }
+    h1 { margin: 0 0 5px; font-size: 19px; letter-spacing: .04em; }
+    p { margin: 6px 0 11px; color: #a9bad3; font-size: 12px; line-height: 1.45; }
+    #status { font-size: 12px; color: #80d8ff; min-height: 18px; margin-top: 9px; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 7px; }
+    button { appearance: none; border: 0; border-radius: 10px; padding: 11px 13px; color: #06101d; background: #80d8ff; font-weight: 750; font-size: 13px; cursor: pointer; }
+    button.secondary { background: #263954; color: #eef4ff; }
     button:disabled { opacity: .45; cursor: not-allowed; }
-    .small { margin-top: 10px; font-size: 11px; color: #8296b4; }
-    #exit { display: none; margin-left: 8px; background: #263954; color: #eef4ff; }
-    @media (max-width: 520px) { #panel { padding: 13px; } h1 { font-size: 18px; } }
+    .small { margin-top: 9px; font-size: 10px; color: #8296b4; line-height: 1.4; }
+    #exit { display: none; }
+    #cameraPreview { position: fixed; z-index: 4; right: 12px; bottom: 12px; width: min(160px, 30vw); aspect-ratio: 4/3; object-fit: cover; transform: scaleX(-1); border: 1px solid #80d8ff88; border-radius: 12px; opacity: .78; display: none; background: #101a2a; }
+    #cameraPreview.show { display: block; }
+    #help { color: #c3d5ee; font-size: 11px; margin-top: 8px; }
+    @media (max-width: 520px) { #panel { padding: 11px; } h1 { font-size: 17px; } #cameraPreview { width: 112px; } }
   </style>
 </head>
 <body>
   <section id="panel" aria-live="polite">
-    <h1>VR7DOF <span style="color:#80d8ff">/</span> WEBXR</h1>
-    <p>Интерактивная VR-сцена. В режиме VR положение и поворот головы отслеживаются WebXR-устройством. На компьютере используй WASD и мышь.</p>
-    <button id="enter" disabled>Проверка WebXR…</button><button id="exit">Выйти из VR</button>
+    <h1>VR7DOF <span style="color:#80d8ff">/</span> HAND RIG</h1>
+    <p>Распознавание рук через заднюю камеру. Сведи большой и указательный пальцы, чтобы взять ближайший куб. Разожми пальцы, чтобы отпустить.</p>
+    <div class="buttons">
+      <button id="startHands">Включить камеру и руки</button>
+      <button id="stopHands" class="secondary" disabled>Отключить</button>
+      <button id="enter" class="secondary" disabled>Проверка VR…</button>
+      <button id="exit" class="secondary">Выйти из VR</button>
+    </div>
     <div id="status">Загрузка 3D-сцены…</div>
-    <div class="small">Требуется HTTPS и совместимый браузер/шлем. Это демо, не прошивка устройства.</div>
+    <div id="help">Ожидание камеры. Нужны HTTPS и разрешение на камеру.</div>
+    <div class="small">Видео обрабатывается в браузере и не отправляется на сервер. Для VR-крепления задняя камера должна видеть руки перед пользователем. На некоторых телефонах браузер не разрешает одновременно использовать камеру и WebXR.</div>
   </section>
+  <video id="cameraPreview" playsinline muted></video>
 
   <script type="module">
     import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js';
 
     const statusEl = document.querySelector('#status');
+    const helpEl = document.querySelector('#help');
+    const startHandsBtn = document.querySelector('#startHands');
+    const stopHandsBtn = document.querySelector('#stopHands');
     const enterBtn = document.querySelector('#enter');
     const exitBtn = document.querySelector('#exit');
+    const video = document.querySelector('#cameraPreview');
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x080d18);
@@ -45,7 +61,7 @@
     camera.position.set(0, 1.65, 5);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
     renderer.setSize(innerWidth, innerHeight);
     renderer.xr.enabled = true;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -53,38 +69,35 @@
     renderer.toneMappingExposure = 1.15;
     document.body.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0xb9dcff, 0x182238, 2.0));
+    scene.add(new THREE.HemisphereLight(0xb9dcff, 0x182238, 2));
     const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
     keyLight.position.set(4, 8, 3);
     scene.add(keyLight);
 
     const rig = new THREE.Group();
-    rig.position.set(0, 0, 0);
     scene.add(rig);
     rig.add(camera);
 
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(180, 180),
-      new THREE.MeshStandardMaterial({ color: 0x111d30, roughness: 0.92, metalness: 0.05 })
+      new THREE.MeshStandardMaterial({ color: 0x111d30, roughness: .92, metalness: .05 })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.025;
+    floor.position.y = -.025;
     scene.add(floor);
-
     const grid = new THREE.GridHelper(100, 100, 0x3679a5, 0x20344d);
-    grid.position.y = 0.006;
+    grid.position.y = .006;
     scene.add(grid);
 
     const center = new THREE.Mesh(
-      new THREE.TorusGeometry(1.25, 0.035, 12, 96),
-      new THREE.MeshStandardMaterial({ color: 0x55caff, emissive: 0x0b5b8c, emissiveIntensity: 1.3, metalness: 0.35, roughness: 0.35 })
+      new THREE.TorusGeometry(1.25, .035, 12, 96),
+      new THREE.MeshStandardMaterial({ color: 0x55caff, emissive: 0x0b5b8c, emissiveIntensity: 1.3, metalness: .35, roughness: .35 })
     );
     center.position.set(0, 1.55, -4);
     scene.add(center);
-
     const core = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.55, 1),
-      new THREE.MeshStandardMaterial({ color: 0x8be4ff, emissive: 0x0876a8, emissiveIntensity: 1.5, metalness: 0.55, roughness: 0.22, flatShading: true })
+      new THREE.IcosahedronGeometry(.55, 1),
+      new THREE.MeshStandardMaterial({ color: 0x8be4ff, emissive: 0x0876a8, emissiveIntensity: 1.5, metalness: .55, roughness: .22, flatShading: true })
     );
     core.position.set(0, 1.55, -4);
     scene.add(core);
@@ -92,85 +105,49 @@
     const selectable = [];
     const colors = [0x42b9ff, 0x9277ff, 0x4ce0b1, 0xffc56b, 0xff718c, 0x75a4ff];
     for (let i = 0; i < 6; i++) {
-      const angle = i / 6 * Math.PI * 2;
+      const a = i / 6 * Math.PI * 2;
       const group = new THREE.Group();
-      group.position.set(Math.cos(angle) * 3.5, 1.4 + (i % 2) * 0.45, -4 + Math.sin(angle) * 3.5);
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.75, 0.75, 0.75),
-        new THREE.MeshStandardMaterial({ color: colors[i], roughness: 0.3, metalness: 0.35, emissive: colors[i], emissiveIntensity: 0.12 })
-      );
+      group.position.set(Math.cos(a) * 3.5, 1.4 + (i % 2) * .45, -4 + Math.sin(a) * 3.5);
+      const material = new THREE.MeshStandardMaterial({ color: colors[i], roughness: .3, metalness: .35, emissive: colors[i], emissiveIntensity: .12 });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(.75, .75, .75), material);
       group.add(mesh);
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.62, 0.018, 8, 48),
-        new THREE.MeshBasicMaterial({ color: colors[i] })
-      );
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.62, .018, 8, 48), new THREE.MeshBasicMaterial({ color: colors[i] }));
       ring.rotation.x = Math.PI / 2;
       group.add(ring);
       scene.add(group);
-      selectable.push({ group, mesh, base: colors[i] });
+      selectable.push({ group, mesh, material, base: colors[i], heldBy: null });
     }
 
-    // Distant reference pillars make head movement and depth easier to judge.
     for (let i = 0; i < 24; i++) {
       const a = i / 24 * Math.PI * 2;
-      const pillar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.35, 2.5 + (i % 4) * 0.7, 0.35),
-        new THREE.MeshStandardMaterial({ color: 0x1d3857, metalness: 0.45, roughness: 0.5 })
-      );
-      pillar.position.set(Math.cos(a) * 13, pillar.geometry.parameters.height / 2, -4 + Math.sin(a) * 13);
+      const h = 2.5 + (i % 4) * .7;
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(.35, h, .35), new THREE.MeshStandardMaterial({ color: 0x1d3857, metalness: .45, roughness: .5 }));
+      pillar.position.set(Math.cos(a) * 13, h / 2, -4 + Math.sin(a) * 13);
       scene.add(pillar);
     }
 
-    const controllers = [];
     const raycaster = new THREE.Raycaster();
-    const tempMatrix = new THREE.Matrix4();
-    for (let i = 0; i < 2; i++) {
-      const controller = renderer.xr.getController(i);
-      controller.addEventListener('select', () => {
-        tempMatrix.identity().extractRotation(controller.matrixWorld);
-        raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
-        raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
-        const hits = raycaster.intersectObjects(selectable.map(x => x.mesh), false);
-        if (hits.length) {
-          const item = selectable.find(x => x.mesh === hits[0].object);
-          item.mesh.material.emissiveIntensity = item.mesh.material.emissiveIntensity > 0.5 ? 0.12 : 0.9;
-          item.mesh.scale.multiplyScalar(item.mesh.scale.x > 1 ? 0.82 : 1.22);
-        }
-      });
-      const line = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -3)]),
-        new THREE.LineBasicMaterial({ color: 0x8be4ff })
-      );
-      controller.add(line);
-      scene.add(controller);
-      controllers.push(controller);
-    }
-
     let session = null;
-    let pointerDown = false;
-    let lastX = 0, lastY = 0;
-    let yaw = 0, pitch = 0;
+    let pointerDown = false, lastX = 0, lastY = 0, yaw = 0, pitch = 0;
     const keys = new Set();
-
     addEventListener('keydown', e => keys.add(e.code));
     addEventListener('keyup', e => keys.delete(e.code));
     renderer.domElement.addEventListener('pointerdown', e => { pointerDown = true; lastX = e.clientX; lastY = e.clientY; });
     addEventListener('pointerup', () => pointerDown = false);
     addEventListener('pointermove', e => {
       if (!pointerDown || renderer.xr.isPresenting) return;
-      yaw -= (e.clientX - lastX) * 0.004;
-      pitch -= (e.clientY - lastY) * 0.003;
-      pitch = THREE.MathUtils.clamp(pitch, -1.35, 1.35);
+      yaw -= (e.clientX - lastX) * .004;
+      pitch = THREE.MathUtils.clamp(pitch - (e.clientY - lastY) * .003, -1.35, 1.35);
       camera.rotation.set(pitch, yaw, 0, 'YXZ');
       lastX = e.clientX; lastY = e.clientY;
     });
     renderer.domElement.addEventListener('click', e => {
-      if (renderer.xr.isPresenting) return;
+      if (renderer.xr.isPresenting || handTrackingActive) return;
       const rect = renderer.domElement.getBoundingClientRect();
-      const pointer = new THREE.Vector2((e.clientX / rect.width) * 2 - 1, -(e.clientY / rect.height) * 2 + 1);
-      raycaster.setFromCamera(pointer, camera);
+      const p = new THREE.Vector2((e.clientX / rect.width) * 2 - 1, -(e.clientY / rect.height) * 2 + 1);
+      raycaster.setFromCamera(p, camera);
       const hits = raycaster.intersectObjects(selectable.map(x => x.mesh), false);
-      if (hits.length) hits[0].object.material.emissiveIntensity = hits[0].object.material.emissiveIntensity > 0.5 ? 0.12 : 0.9;
+      if (hits.length) toggleObject(selectable.find(x => x.mesh === hits[0].object), 'mouse');
     });
 
     function updateDesktopMovement(dt) {
@@ -184,39 +161,270 @@
       if (keys.has('KeyA')) rig.position.addScaledVector(right, -speed * dt);
     }
 
-    function updateControllerMovement(dt) {
+    function updateXRMovement(dt) {
       if (!renderer.xr.isPresenting) return;
-      const sessionNow = renderer.xr.getSession();
-      if (!sessionNow) return;
-      for (const source of sessionNow.inputSources) {
+      const xrSession = renderer.xr.getSession();
+      if (!xrSession) return;
+      for (const source of xrSession.inputSources) {
         const pad = source.gamepad;
         if (!pad || !pad.axes || pad.axes.length < 2) continue;
         const x = pad.axes.length >= 4 ? pad.axes[2] : pad.axes[0];
         const y = pad.axes.length >= 4 ? pad.axes[3] : pad.axes[1];
-        if (Math.abs(x) < 0.16 && Math.abs(y) < 0.16) continue;
+        if (Math.abs(x) < .16 && Math.abs(y) < .16) continue;
         const direction = new THREE.Vector3();
         camera.getWorldDirection(direction);
-        direction.y = 0;
-        direction.normalize();
+        direction.y = 0; direction.normalize();
         const side = new THREE.Vector3().crossVectors(direction, new THREE.Vector3(0, 1, 0)).normalize();
-        rig.position.addScaledVector(direction, -y * 2.0 * dt);
-        rig.position.addScaledVector(side, x * 2.0 * dt);
+        rig.position.addScaledVector(direction, -y * 2 * dt);
+        rig.position.addScaledVector(side, x * 2 * dt);
+      }
+    }
+
+    // Hand tracking: MediaPipe 21 landmarks per hand, rendered as a 3D skeleton.
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4], [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12], [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],[0,17]
+    ];
+    const handRigs = [];
+    const handState = [];
+    let handLandmarker = null;
+    let cameraStream = null;
+    let handTrackingActive = false;
+    let lastVideoTime = -1;
+    let lastDetectAt = 0;
+    let visionModule = null;
+
+    function makeHandRig(index) {
+      const group = new THREE.Group();
+      const points = [];
+      const pointMaterial = new THREE.MeshStandardMaterial({
+        color: index === 0 ? 0x65dcff : 0xffa66b,
+        emissive: index === 0 ? 0x07506c : 0x6a2c08,
+        emissiveIntensity: .65,
+        roughness: .35,
+        metalness: .2
+      });
+      for (let i = 0; i < 21; i++) {
+        const radius = [4,8,12,16,20].includes(i) ? .075 : .052;
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(radius, 10, 8), pointMaterial);
+        group.add(dot);
+        points.push(dot);
+      }
+      const linePositions = new Float32Array(HAND_CONNECTIONS.length * 2 * 3);
+      const lineGeometry = new THREE.BufferGeometry();
+      lineGeometry.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+      const line = new THREE.LineSegments(lineGeometry, new THREE.LineBasicMaterial({
+        color: index === 0 ? 0x80e8ff : 0xffc08a,
+        transparent: true,
+        opacity: .9
+      }));
+      group.add(line);
+      line.frustumCulled = false;
+      scene.add(group);
+      return { group, points, line, index, visible: false, pinching: false, held: null, lastPinch: null };
+    }
+
+    for (let i = 0; i < 2; i++) {
+      handRigs.push(makeHandRig(i));
+      handState.push({ x: 0, y: 0, z: -3 });
+    }
+
+    function landmarkToWorld(lm) {
+      // Mirror X to match the mirrored preview and natural hand movement.
+      return new THREE.Vector3((.5 - lm.x) * 6.2, (1 - lm.y) * 3.8 + .15, -3.2 + THREE.MathUtils.clamp(-lm.z * 2.2, -.8, .8));
+    }
+
+    function updateHandRig(hand, landmarks) {
+      hand.group.visible = true;
+      hand.visible = true;
+      const worldPoints = landmarks.map(landmarkToWorld);
+      for (let i = 0; i < 21; i++) hand.points[i].position.copy(worldPoints[i]);
+      const attr = hand.line.geometry.attributes.position;
+      let n = 0;
+      for (const [a, b] of HAND_CONNECTIONS) {
+        attr.setXYZ(n++, worldPoints[a].x, worldPoints[a].y, worldPoints[a].z);
+        attr.setXYZ(n++, worldPoints[b].x, worldPoints[b].y, worldPoints[b].z);
+      }
+      attr.needsUpdate = true;
+      hand.line.geometry.computeBoundingSphere();
+
+      const thumb = landmarks[4], index = landmarks[8];
+      const pinchDistance = Math.hypot(thumb.x - index.x, thumb.y - index.y, (thumb.z - index.z) * .5);
+      const pinching = pinchDistance < .075;
+      const pinchPoint = worldPoints[4].clone().add(worldPoints[8]).multiplyScalar(.5);
+      handState[hand.index].copy(pinchPoint);
+
+      if (pinching && !hand.pinching && !hand.held) {
+        const nearest = findNearestObject(pinchPoint);
+        if (nearest && nearest.distance < 1.45) {
+          hand.held = nearest.item;
+          hand.held.heldBy = hand.index;
+          hand.held.material.emissiveIntensity = .85;
+          helpEl.textContent = 'Захват: объект следует за щипком. Разожми пальцы, чтобы отпустить.';
+        }
+      }
+      if (pinching && hand.held) {
+        hand.held.group.position.lerp(pinchPoint, .72);
+      }
+      if (!pinching && hand.pinching && hand.held) {
+        hand.held.heldBy = null;
+        hand.held.material.emissiveIntensity = .12;
+        hand.held = null;
+        helpEl.textContent = 'Объект отпущен. Сведи большой и указательный пальцы, чтобы взять другой.';
+      }
+      hand.pinching = pinching;
+    }
+
+    function findNearestObject(point) {
+      let best = null;
+      for (const item of selectable) {
+        if (item.heldBy !== null) continue;
+        const d = item.group.position.distanceTo(point);
+        if (!best || d < best.distance) best = { item, distance: d };
+      }
+      return best;
+    }
+
+    function toggleObject(item, owner) {
+      if (!item) return;
+      if (item.heldBy !== null) return;
+      item.material.emissiveIntensity = item.material.emissiveIntensity > .5 ? .12 : .9;
+    }
+
+    async function startHandTracking() {
+      if (handTrackingActive) return;
+      startHandsBtn.disabled = true;
+      statusEl.textContent = 'Запрашиваю доступ к задней камере…';
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+            frameRate: { ideal: 30, max: 30 }
+          }
+        });
+        video.srcObject = cameraStream;
+        await video.play();
+        video.classList.add('show');
+
+        statusEl.textContent = 'Загружаю модель распознавания рук…';
+        if (!visionModule) {
+          visionModule = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');
+        }
+        const { HandLandmarker, FilesetResolver } = visionModule;
+        const fileset = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+        handLandmarker = await HandLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numHands: 2,
+          minHandDetectionConfidence: .55,
+          minHandPresenceConfidence: .5,
+          minTrackingConfidence: .5
+        });
+        handTrackingActive = true;
+        stopHandsBtn.disabled = false;
+        startHandsBtn.textContent = 'Камера включена';
+        statusEl.textContent = 'Руки активны. Покажи ладони задней камере.';
+        helpEl.textContent = 'Щипок большим и указательным пальцами захватывает ближайший куб.';
+      } catch (error) {
+        stopHandTracking();
+        startHandsBtn.disabled = false;
+        startHandsBtn.textContent = 'Повторить запуск камеры';
+        statusEl.textContent = 'Не удалось запустить отслеживание: ' + (error && error.message ? error.message : error);
+        helpEl.textContent = 'Проверь HTTPS, разрешение на камеру и подключение к интернету для загрузки модели.';
+      }
+    }
+
+    function stopHandTracking() {
+      handTrackingActive = false;
+      if (handLandmarker) {
+        try { handLandmarker.close(); } catch (_) {}
+        handLandmarker = null;
+      }
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+      }
+      video.pause();
+      video.srcObject = null;
+      video.classList.remove('show');
+      for (const hand of handRigs) {
+        hand.group.visible = false;
+        hand.visible = false;
+        if (hand.held) {
+          hand.held.heldBy = null;
+          hand.held.material.emissiveIntensity = .12;
+          hand.held = null;
+        }
+        hand.pinching = false;
+      }
+      stopHandsBtn.disabled = true;
+      startHandsBtn.disabled = false;
+      startHandsBtn.textContent = 'Включить камеру и руки';
+    }
+
+    startHandsBtn.addEventListener('click', startHandTracking);
+    stopHandsBtn.addEventListener('click', () => {
+      stopHandTracking();
+      statusEl.textContent = 'Камера отключена.';
+      helpEl.textContent = 'Нажми «Включить камеру и руки», чтобы начать снова.';
+    });
+
+    function detectHands(now) {
+      if (!handTrackingActive || !handLandmarker || video.readyState < 2) return;
+      if (video.currentTime === lastVideoTime || now - lastDetectAt < 25) return;
+      lastVideoTime = video.currentTime;
+      lastDetectAt = now;
+      try {
+        const result = handLandmarker.detectForVideo(video, now);
+        const hands = result.landmarks || [];
+        for (let i = 0; i < 2; i++) {
+          if (hands[i]) updateHandRig(handRigs[i], hands[i]);
+          else {
+            const hand = handRigs[i];
+            hand.group.visible = false;
+            hand.visible = false;
+            if (hand.held) {
+              hand.held.heldBy = null;
+              hand.held.material.emissiveIntensity = .12;
+              hand.held = null;
+            }
+            hand.pinching = false;
+          }
+        }
+        if (hands.length) {
+          statusEl.textContent = 'Распознано рук: ' + hands.length + '. ' + (handRigs.some(h => h.held) ? 'Объект захвачен.' : 'Сведи большой и указательный пальцы для захвата.');
+        } else {
+          statusEl.textContent = 'Камера работает. Руки пока не найдены.';
+        }
+      } catch (error) {
+        statusEl.textContent = 'Ошибка распознавания: ' + error.message;
       }
     }
 
     let previous = performance.now();
     renderer.setAnimationLoop(() => {
       const now = performance.now();
-      const dt = Math.min((now - previous) / 1000, 0.05);
+      const dt = Math.min((now - previous) / 1000, .05);
       previous = now;
       updateDesktopMovement(dt);
-      updateControllerMovement(dt);
-      core.rotation.x += dt * 0.35;
-      core.rotation.y += dt * 0.6;
-      center.rotation.z += dt * 0.18;
+      updateXRMovement(dt);
+      detectHands(now);
+      core.rotation.x += dt * .35;
+      core.rotation.y += dt * .6;
+      center.rotation.z += dt * .18;
       selectable.forEach((item, i) => {
-        item.group.rotation.y += dt * (0.25 + i * 0.025);
-        item.group.position.y = 1.4 + (i % 2) * 0.45 + Math.sin(now * 0.001 + i) * 0.12;
+        if (item.heldBy !== null) return;
+        item.group.rotation.y += dt * (.25 + i * .025);
+        item.group.position.y = 1.4 + (i % 2) * .45 + Math.sin(now * .001 + i) * .12;
       });
       renderer.render(scene, camera);
     });
@@ -231,10 +439,8 @@
         const supported = await navigator.xr.isSessionSupported('immersive-vr');
         enterBtn.disabled = !supported;
         enterBtn.textContent = supported ? 'Войти в VR' : 'VR не поддерживается';
-        statusEl.textContent = supported ? 'WebXR immersive-vr доступен.' : 'Браузер не сообщает поддержку immersive-vr.';
       } catch (error) {
         enterBtn.textContent = 'WebXR недоступен';
-        statusEl.textContent = error.message;
       }
     }
 
@@ -246,7 +452,7 @@
         await renderer.xr.setSession(session);
         enterBtn.style.display = 'none';
         exitBtn.style.display = 'inline-block';
-        statusEl.textContent = 'VR-сессия активна. Двигайся стиками контроллера.';
+        statusEl.textContent = 'VR-сессия активна.';
         session.addEventListener('end', () => {
           session = null;
           enterBtn.style.display = 'inline-block';
@@ -257,10 +463,7 @@
         statusEl.textContent = 'Не удалось запустить VR: ' + error.message;
       }
     });
-
-    exitBtn.addEventListener('click', async () => {
-      if (session) await session.end();
-    });
+    exitBtn.addEventListener('click', async () => { if (session) await session.end(); });
 
     addEventListener('resize', () => {
       camera.aspect = innerWidth / innerHeight;
@@ -269,7 +472,7 @@
     });
 
     checkXR();
-    statusEl.textContent = 'Сцена готова. WASD + мышь или кнопка VR.';
+    statusEl.textContent = '3D-сцена готова. Включи камеру для отслеживания рук.';
   </script>
 </body>
 </html>
